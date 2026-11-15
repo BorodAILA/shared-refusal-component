@@ -39,6 +39,9 @@ def load(model_name, revision, attn):
                                                  torch_dtype=torch.bfloat16, device_map="auto",
                                                  attn_implementation=attn)
     model.requires_grad_(False).eval()
+    # transformers >= 4.48 компилирует forward в generate при статическом кэше (HybridCache Gemma-2);
+    # с forward-хуками это даёт перекомпиляции и CacheLimitExceeded
+    model.generation_config.disable_compile = True
     return model, tok
 
 
