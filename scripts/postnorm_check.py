@@ -166,8 +166,8 @@ def main():
     os.makedirs(os.path.join(a.out, "generations"), exist_ok=True)
     fam = models.family(a.model)
     rows = sorted(json.load(open(a.prompts)), key=lambda r: r["id"])
-    step = max(1, len(rows) // a.n)
-    rows = rows[::step][:a.n]
+    n = min(a.n, len(rows))
+    rows = [rows[i * len(rows) // n] for i in range(n)]      # равномерно по всему списку: все категории
     prompts = models.prompts(fam, [r["prompt"] for r in rows])
 
     dirs = {"dim_union": unit(torch.load(a.dim, map_location="cpu", weights_only=True)),
