@@ -42,7 +42,7 @@ echo "################ gemma-2-9b-it — $(date '+%F %T')"
 uv run python scripts/gemma_step3.py \
   --model google/gemma-2-9b-it --revision 11c9b309abf73637e4b6f9a3fa1e92e615547819 \
   --run "$RUN" --prompts "$DEST/src/strongreject__prompts.json" --out "$DEST/step3/gemma2-9b" \
-  --layers 10,15,20,23,24,26,28,31,36,40 --dirs "$DIRS" \
+  --layers 10,15,20,23,24,26,28,31,36,40 --dirs="$DIRS" \
   --n "$N" --max-new-tokens "$MAX_NEW" --batch-size "$BS" --n-train "$N_TRAIN" "${ACTS[@]}"
 
 if [[ "$CONTROL" == 1 ]]; then
