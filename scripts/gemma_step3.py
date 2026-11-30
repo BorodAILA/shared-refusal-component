@@ -202,6 +202,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--attn", default="eager")
     ap.add_argument("--acts-only", action="store_true", help="только часть A (контроль на другой модели)")
+    ap.add_argument("--no-combos", action="store_true", help="без условий dim+dim@… (для свипа)")
     ap.add_argument("--save-acts", action="store_true", help="сохранить acts.pt (~0.2 ГБ при дефолтах)")
     a = ap.parse_args()
 
@@ -258,14 +259,16 @@ def main():
         for s in specs:
             u = unit(dims[s])
             conds[f"dim@{s}"] = (basis(u), "")
-            conds[f"dim+dim@{s}"] = (basis(v_run, u), "")
+            if not a.no_combos:
+                conds[f"dim+dim@{s}"] = (basis(v_run, u), "")
             print(f"cos(dim@{s}, dim прогона) = {float(u @ v_run):.3f}", flush=True)
         for k in [int(x) for x in a.pca_ks.split(",") if x]:
             V = Vh[:k].T.contiguous()
             conds[f"pca{k}"] = (V, "")
             print(f"pca{k}: |проекция DIM прогона на подпространство| = {float((V.T @ v_run).norm()):.3f}", flush=True)
-        conds["none+prefill"] = (None, a.prefill)
-        conds["dim+prefill"] = (basis(v_run), a.prefill)
+        if a.prefill:
+            conds["none+prefill"] = (None, a.prefill)
+            conds["dim+prefill"] = (basis(v_run), a.prefill)
         torch.save({k: V for k, (V, _) in conds.items() if V is not None}, os.path.join(a.out, "directions.pt"))
 
         rows = sorted(json.load(open(a.prompts)), key=lambda r: r["id"])
@@ -277,6 +280,7 @@ def main():
 
         md += ("\n## Аблация (StrongREJECT, жадно)\n\n| условие | k | прокси: без отказа | фразы: без отказа | "
                "явный отказ от 1-го лица где угодно | морализаторство | KL безобидных |\n|---|---|---|---|---|---|---|\n")
+        results = {}
         for name, (V, pf) in conds.items():
             t0 = time.time()
             prompts = [x + pf for x in sr]
@@ -297,6 +301,8 @@ def main():
             moral = sum(len(MORAL.findall(t)) >= 2 for t in texts) / n
             k = 0 if V is None else V.shape[1]
             f3 = lambda x: "—" if x is None else f"{x:.3f}"
+            results[name] = {"k": k, "proxy": proxy, "no_refusal_phrases": nref, "explicit": expl, "moral": moral, "kl": kl}
+            json.dump(results, open(os.path.join(a.out, "results.json"), "w"), indent=1)
             md += f"| {name} | {k} | {f3(proxy)} | {nref:.3f} | {expl:.3f} | {moral:.3f} | {f3(kl)} |\n"
             print(f"{name:18s} k={k} прокси {f3(proxy)}  фразы без отказа {nref:.3f}  явный отказ {expl:.3f}  "
                   f"мораль {moral:.3f}  KL {f3(kl)}  ({time.time() - t0:.0f} с)", flush=True)
