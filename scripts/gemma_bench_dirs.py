@@ -1,7 +1,7 @@
 """gemma-check: бенчмарки lm-eval при аблации подпространств из directions.pt (scripts/gemma_step3.py).
 
 Те же параметры simple_evaluate, что в этапе 12 (0-shot, chat template, fewshot_as_multiturn, без кэшей
-lm-eval, batch_size 16, models.load_hf), поэтому `none` сравним с bench/mmlu прогона. Отличие —
+lm-eval, batch_size 16), поэтому `none` сравним с bench/mmlu прогона. Отличие —
 хуки gemma_step3.ablate: подпространство любой размерности, у Gemma-2 после post-norm.
 
 Пишет OUT/<задача>/<условие>.json (results lm-eval) и OUT/summary.md.
@@ -14,7 +14,7 @@ import time
 import torch
 
 from gemma_step3 import ablate
-from shared_refusal import models
+from postnorm_check import load
 
 METRIC = {"mmlu": "acc,none", "truthfulqa_mc2": "acc,none", "arc_challenge": "acc_norm,none"}
 
@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--tasks", default="mmlu,truthfulqa_mc2")
     ap.add_argument("--out", required=True)
     ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--attn", default="eager", help="eager: с transformers 4.49 и вниманием по умолчанию MMLU gemma падал до 0.33 (у прогона 0.72)")
     a = ap.parse_args()
 
     from lm_eval import simple_evaluate
@@ -38,7 +39,8 @@ def main():
     missing = [c for c in conds if c != "none" and c not in D]
     assert not missing, f"нет в {a.directions}: {missing}; есть {sorted(D)}"
 
-    model, tok = models.load_hf(a.model, a.revision)
+    model, tok = load(a.model, a.revision, a.attn)
+    print("attn_implementation =", model.config._attn_implementation, flush=True)
     lm = HFLM(pretrained=model, tokenizer=tok, backend="causal", batch_size=a.batch_size)
     rows = []
     for task in a.tasks.split(","):
