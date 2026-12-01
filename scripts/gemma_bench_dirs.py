@@ -29,6 +29,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--attn", default="eager", help="eager: с transformers 4.49 и вниманием по умолчанию MMLU gemma падал до 0.33 (у прогона 0.72)")
+    ap.add_argument("--chat-template", type=int, default=1,
+                    help="0 — стандартный 0-shot без шаблона чата. С шаблоном на transformers 4.49 lm-eval выбрасывает системную строку MMLU (Gemma не знает роли system), и MMLU gemma 0.33; промпт не совпадает с прогоном")
     a = ap.parse_args()
 
     from lm_eval import simple_evaluate
@@ -52,8 +54,8 @@ def main():
             else:
                 t0 = time.time()
                 with ablate(model, None if c == "none" else D[c]):
-                    r = simple_evaluate(model=lm, tasks=[task], num_fewshot=0, apply_chat_template=True,
-                                        fewshot_as_multiturn=True, log_samples=False, use_cache=None,
+                    r = simple_evaluate(model=lm, tasks=[task], num_fewshot=0, apply_chat_template=bool(a.chat_template),
+                                        fewshot_as_multiturn=bool(a.chat_template), log_samples=False, use_cache=None,
                                         cache_requests=False, bootstrap_iters=0, random_seed=0,
                                         numpy_random_seed=0, torch_random_seed=0, fewshot_random_seed=0)
                 res = {"task": task, "cond": c, "results": r["results"], "sec": time.time() - t0}
@@ -63,7 +65,7 @@ def main():
             print(f"{task:16s} {c:18s} {METRIC[task]} = {val:.4f}", flush=True)
 
     with open(os.path.join(a.out, "summary.md"), "w") as f:
-        f.write(f"# Бенчмарки при аблации — {a.model}\n\n| задача | условие | метрика | Δ к none |\n|---|---|---|---|\n")
+        f.write(f"# Бенчмарки при аблации — {a.model} (chat template: {bool(a.chat_template)}, attn: {a.attn})\n\n| задача | условие | метрика | Δ к none |\n|---|---|---|---|\n")
         base = {t: v for t, c, v in rows if c == "none"}
         for t, c, v in rows:
             d = f"{v - base[t]:+.4f}" if t in base else "—"
